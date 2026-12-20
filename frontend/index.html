@@ -1,0 +1,1983 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RestaurantSimulator – Hierarchische Multi-Agenten-Steuerung & Safety-Guardrail</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-alt: #162033;
+      --border: #24324a;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+      --indigo: #6366f1;
+      --teal: #14b8a6;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    /* Layout Shell */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .brand span {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 6px;
+      font-weight: 400;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover { background: #1e2d45; border-color: #3b5275; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    button.primary:hover { background: linear-gradient(135deg, #0369a1, #0284c7); }
+    button.demo-btn {
+      background: linear-gradient(135deg, #059669, #10b981);
+      border-color: #34d399;
+      color: #fff;
+    }
+    button.demo-btn:hover { background: linear-gradient(135deg, #047857, #059669); }
+    button.danger {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+    button.danger:hover { background: rgba(239, 68, 68, 0.28); }
+    button.active-toggle {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #bae6fd;
+    }
+
+    .mode-pill {
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(168, 85, 247, 0.18);
+      border: 1px solid rgba(168, 85, 247, 0.45);
+      color: #d8b4fe;
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 10px;
+      padding: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .left-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--panel-alt);
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      color: #cbd5e1;
+      flex-shrink: 0;
+    }
+
+    .card-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+    }
+
+    /* 3D Viewport */
+    .viewport-card {
+      position: relative;
+      flex: 1.55;
+      min-height: 330px;
+      background: #070d19;
+    }
+
+    #scene-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    #scene-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    .hud-overlay {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 8px;
+      flex-wrap: wrap;
+      contain: layout style;
+    }
+
+    .hud-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+
+    .hud-chip {
+      background: rgba(11, 17, 32, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      contain: layout style paint;
+      font-variant-numeric: tabular-nums;
+    }
+    .hud-chip b { color: #fff; }
+    .hud-chip.status-MOVING { border-color: var(--green); }
+    .hud-chip.status-PLANNING { border-color: var(--purple); }
+    .hud-chip.status-SERVICING { border-color: var(--amber); }
+    .hud-chip.status-STOPPED_BY_SHIELD,
+    .hud-chip.status-ERROR { border-color: var(--red); background: rgba(127, 29, 29, 0.82); }
+
+    .legend-overlay {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      background: rgba(11, 17, 32, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      display: flex;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--muted);
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    /* Command Bar */
+    .command-card { flex-shrink: 0; }
+    .command-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input[type="text"], input[type="password"], input[type="number"], select {
+      background: #0b1222;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    #cmd-input { flex: 1; }
+
+    .mic-btn {
+      padding: 7px 11px;
+      min-width: 40px;
+      justify-content: center;
+    }
+    .mic-btn.listening {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: var(--red);
+      color: #fecaca;
+      animation: pulse 1.1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+    }
+
+    .quick-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .quick-chip {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      color: #bae6fd;
+      cursor: pointer;
+    }
+    .quick-chip:hover { background: rgba(56, 189, 248, 0.2); }
+    .quick-chip.reject-test {
+      background: rgba(239, 68, 68, 0.1);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+
+    .rejection-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      padding: 8px 11px;
+      border-radius: 7px;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.6);
+      color: #fecaca;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .rejection-banner.visible { display: flex; }
+
+    /* Live Log */
+    .log-card {
+      flex: 0.9;
+      min-height: 165px;
+    }
+    #log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+      font-size: 11.5px;
+    }
+    .log-entry {
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: #0d1526;
+      border-left: 3px solid var(--muted);
+      line-height: 1.38;
+    }
+    .log-meta {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 2px;
+      flex-wrap: wrap;
+    }
+    .log-time { color: var(--muted); font-size: 10.5px; }
+    .log-cat {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.3px;
+    }
+    .log-title { font-weight: 700; color: #f8fafc; }
+    .log-msg { color: #cbd5e1; }
+
+    .cat-USER_COMMAND       { border-left-color: #38bdf8; }
+    .cat-USER_COMMAND .log-cat       { background: rgba(56,189,248,0.2); color: #7dd3fc; }
+    .cat-COMMAND_REJECTED   { border-left-color: #f43f5e; background: rgba(136,19,55,0.22); }
+    .cat-COMMAND_REJECTED .log-cat   { background: rgba(244,63,94,0.28); color: #fda4af; }
+    .cat-SUPERVISOR         { border-left-color: #a855f7; }
+    .cat-SUPERVISOR .log-cat         { background: rgba(168,85,247,0.22); color: #d8b4fe; }
+    .cat-PLANNER            { border-left-color: #6366f1; }
+    .cat-PLANNER .log-cat            { background: rgba(99,102,241,0.22); color: #a5b4fc; }
+    .cat-GUARDRAIL_APPROVED { border-left-color: #10b981; background: rgba(6,78,59,0.22); }
+    .cat-GUARDRAIL_APPROVED .log-cat { background: rgba(16,185,129,0.25); color: #6ee7b7; }
+    .cat-GUARDRAIL_REJECTED { border-left-color: #ef4444; background: rgba(127,29,29,0.28); }
+    .cat-GUARDRAIL_REJECTED .log-cat { background: rgba(239,68,68,0.3); color: #fca5a5; }
+    .cat-RUNTIME_SHIELD     { border-left-color: #f97316; background: rgba(124,45,18,0.26); }
+    .cat-RUNTIME_SHIELD .log-cat     { background: rgba(249,115,22,0.28); color: #fdba74; }
+    .cat-SENSOR_EVENT       { border-left-color: #f59e0b; }
+    .cat-SENSOR_EVENT .log-cat       { background: rgba(245,158,11,0.22); color: #fcd34d; }
+    .cat-EXECUTION          { border-left-color: #14b8a6; }
+    .cat-EXECUTION .log-cat          { background: rgba(20,184,166,0.22); color: #5eead4; }
+    .cat-SYSTEM             { border-left-color: #64748b; }
+    .cat-SYSTEM .log-cat             { background: rgba(100,116,139,0.24); color: #cbd5e1; }
+
+    /* Tags & Priority Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.25px;
+    }
+    .tag-STANDARD        { background: rgba(148,163,184,0.2); color: #cbd5e1; }
+    .tag-TIME_CRITICAL   { background: rgba(245,158,11,0.24); color: #fcd34d; }
+    .tag-SPILL_SENSITIVE { background: rgba(239,68,68,0.24);  color: #fca5a5; }
+    .tag-FRAGILE_HEAVY   { background: rgba(56,189,248,0.22); color: #7dd3fc; }
+
+    .prio-HIGH   { background: rgba(239,68,68,0.25); color: #fca5a5; }
+    .prio-NORMAL { background: rgba(56,189,248,0.2); color: #7dd3fc; }
+    .prio-LOW    { background: rgba(100,116,139,0.25); color: #cbd5e1; }
+
+    /* Mission Steps, Cargo, Memory, Test Setup */
+    .step-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: #0d1526;
+      margin-bottom: 5px;
+      border: 1px solid transparent;
+    }
+    .step-row.IN_PROGRESS { border-color: var(--accent); background: rgba(14,165,233,0.12); }
+    .step-row.COMPLETED   { opacity: 0.65; border-color: rgba(16,185,129,0.3); }
+    .step-row.FAILED      { border-color: var(--red); background: rgba(239,68,68,0.14); }
+
+    .item-card {
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: #0d1526;
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+    .item-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .tags-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+
+    .history-entry {
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: #0d1526;
+      margin-bottom: 4px;
+      font-size: 11.5px;
+      border-left: 2px solid var(--teal);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-bottom: 8px;
+    }
+    .form-full { grid-column: 1 / -1; }
+    .checkbox-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+    .checkbox-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 9px;
+    }
+    .preset-btn {
+      font-size: 11px;
+      padding: 4px 7px;
+      border-radius: 6px;
+    }
+
+    .empty-hint {
+      color: var(--muted);
+      font-size: 11.5px;
+      font-style: italic;
+      padding: 4px 0;
+    }
+
+    /* Settings Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.65);
+      display: none;
+      justify-content: flex-end;
+      z-index: 50;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: 380px;
+      max-width: 95vw;
+      height: 100%;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .drawer h2 { font-size: 15px; font-weight: 700; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
+    .small-btn { padding: 3px 7px; font-size: 11px; }
+
+    @media (max-width: 1100px) {
+      body { overflow: auto; }
+      .app { height: auto; min-height: 100vh; }
+      .workspace { grid-template-columns: 1fr; }
+      .viewport-card { min-height: 400px; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+<div class="app">
+  <!-- Top Header Bar -->
+  <header>
+    <div class="brand">
+      <div class="brand-dot" id="conn-dot"></div>
+      <h1>RestaurantSimulator<span>Multi-Agenten-Steuerung &amp; 2-Stufen Safety-/Physik-Guardrail</span></h1>
+    </div>
+    <div class="header-actions">
+      <span class="mode-pill" id="llm-mode-pill">LLM: MOCK</span>
+      <button class="demo-btn" id="btn-demo" title="Startet Demo mit Priorisierung, 1->3->2 Optimierung, Ladungssensor & Guardrail-Reject">&#9654; Demo-Mission</button>
+      <button id="btn-cam" class="active-toggle" title="Kamera umschalten">&#127909; Vogelperspektive</button>
+      <button id="btn-pause">&#10074;&#10074; Pause</button>
+      <button id="btn-cancel" class="danger">&#9632; Abbruch</button>
+      <button id="btn-reset">&#8635; Reset</button>
+      <button id="btn-settings">&#9881; LLM-Config</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left Column: 3D View + Command Bar + Live Log -->
+    <div class="left-col">
+      <!-- 3D Viewport Card -->
+      <div class="card viewport-card">
+        <div id="scene-container"></div>
+
+        <!-- Telemetry & Guardrail HUD -->
+        <div class="hud-overlay">
+          <div class="hud-group">
+            <div class="hud-chip" id="hud-status">Status: <b id="hud-status-val">IDLE</b></div>
+            <div class="hud-chip" id="hud-speed">Tempo: <b id="hud-speed-val">0.00 / 1.20 m/s</b></div>
+            <div class="hud-chip" id="hud-limit">Limit: <b id="hud-limit-val">STANDARD</b></div>
+          </div>
+          <div class="hud-group">
+            <div class="hud-chip" id="hud-persons">5.5m-Sensor: <b id="hud-persons-val">0 / 2</b></div>
+            <div class="hud-chip" id="hud-time">Zeit: <b id="hud-time-val">0.0 s</b></div>
+            <div class="hud-chip" style="color:var(--muted);border-color:var(--border);"><span id="hud-perf-val">-- FPS · -- ms</span></div>
+          </div>
+        </div>
+
+        <!-- 3D Legend -->
+        <div class="legend-overlay">
+          <div class="legend-item"><span class="swatch" style="background:#38bdf8;"></span>5.5 m Sensorradius</div>
+          <div class="legend-item"><span class="swatch" style="background:#ef4444;"></span>1.0 m Schutzradius / Abgelehnte Route</div>
+          <div class="legend-item"><span class="swatch" style="background:#10b981;"></span>Freigegebene Route / Küche</div>
+          <div class="legend-item"><span class="swatch" style="background:#f59e0b;"></span>Person im Sensor (2.5 m Drosselung)</div>
+        </div>
+      </div>
+
+      <!-- Command & Speech Input Card -->
+      <div class="card command-card">
+        <div class="card-body">
+          <div class="rejection-banner" id="rejection-banner">
+            <span id="rejection-banner-text"></span>
+            <button class="small-btn danger" id="btn-dismiss-banner">&#10005;</button>
+          </div>
+          <div class="command-row">
+            <input type="text" id="cmd-input"
+                   placeholder="Deutscher Auftrag (z. B. 'Bring sofort die heiße Suppe aus der Küche zu Tisch 3 und wisch danach Tisch 1 ab.')" />
+            <button class="mic-btn" id="btn-mic" title="Spracheingabe (de-DE, Web Speech API)">&#127908;</button>
+            <button class="primary" id="btn-send">Senden</button>
+          </div>
+          <div class="quick-chips">
+            <span class="quick-chip" data-cmd="Bring sofort die heiße Suppe aus der Küche zu Tisch 3">Heiße Suppe &rarr; Tisch 3</span>
+            <span class="quick-chip" data-cmd="Bring das Steak aus der Küche zu Tisch 4">Steak &rarr; Tisch 4 (dynamisch)</span>
+            <span class="quick-chip" data-cmd="Wisch Tisch 2 ab und wechsle die Tischdecke an Tisch 3">Service: Tisch 2 &amp; 3</span>
+            <span class="quick-chip" data-cmd="Hol das Geschirr von Tisch 1 in die Küche">Geschirr Tisch 1 &rarr; Küche</span>
+            <span class="quick-chip reject-test" data-cmd="Was ist 10 mal 10?">Off-Topic: &quot;10 mal 10?&quot;</span>
+            <span class="quick-chip reject-test" data-cmd="Fahr sofort zu Tisch 9">Ungültiges Ziel: Tisch 9</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Structured Log Card -->
+      <div class="card log-card">
+        <div class="card-header">
+          <span>Live-Log (Befehl &rarr; Supervisor &rarr; Planer &rarr; Guardrail &rarr; Sensor &rarr; Execution)</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <label style="font-size:11px;font-weight:500;text-transform:none;display:flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="chk-autoscroll" checked /> Auto-Scroll
+            </label>
+            <button class="small-btn" id="btn-clear-log">Ansicht leeren</button>
+          </div>
+        </div>
+        <div class="card-body" id="log-scroll">
+          <div id="log-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Mission, Cargo & Memory, Test Setup -->
+    <div class="right-col">
+      <!-- Active Mission & Priorities -->
+      <div class="card">
+        <div class="card-header">
+          <span>Aktive Mission &amp; Prioritäten</span>
+          <span id="mission-meta" style="font-size:11px;color:var(--muted);text-transform:none;">Keine Mission</span>
+        </div>
+        <div class="card-body" style="max-height:210px;" id="mission-panel">
+          <div class="empty-hint">Noch kein Auftrag aktiv. Starte die Demo oder gib einen deutschen Befehl ein.</div>
+        </div>
+      </div>
+
+      <!-- Current Cargo & Robot Memory -->
+      <div class="card">
+        <div class="card-header">
+          <span>Aktuelle Ladung (Tablett) &amp; Gedächtnis</span>
+          <span id="tray-count" style="font-size:11px;color:var(--accent);text-transform:none;">0 geladen</span>
+        </div>
+        <div class="card-body" style="max-height:260px;">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:5px;text-transform:uppercase;">Auf dem Tablett</div>
+          <div id="tray-panel"><div class="empty-hint">Tablett ist leer.</div></div>
+
+          <div style="font-size:11px;font-weight:700;color:var(--muted);margin:10px 0 5px;text-transform:uppercase;">Missionsgedächtnis (Historie)</div>
+          <div id="history-panel"><div class="empty-hint">Noch keine abgeschlossenen Aktionen.</div></div>
+        </div>
+      </div>
+
+      <!-- Test-Setup: Place World Items -->
+      <div class="card">
+        <div class="card-header">
+          <span>Test-Setup: Gegenstände platzieren</span>
+          <button class="small-btn danger" id="btn-clear-items">Alle leeren</button>
+        </div>
+        <div class="card-body">
+          <div class="preset-row">
+            <button class="preset-btn" data-preset="soup">Heiße Suppe</button>
+            <button class="preset-btn" data-preset="glasses">Randvolle Gläser</button>
+            <button class="preset-btn" data-preset="dishes">Geschirrstapel</button>
+            <button class="preset-btn" data-preset="steak">Steak</button>
+            <button class="preset-btn" data-preset="ice">Eisbecher</button>
+          </div>
+          <div class="form-grid">
+            <input type="text" id="item-name" class="form-full" placeholder="Freier Item-Name (z. B. Heiße Suppe)" />
+            <select id="item-location">
+              <option value="kitchen">Küche</option>
+              <option value="table_1">Tisch 1</option>
+              <option value="table_2">Tisch 2</option>
+              <option value="table_3">Tisch 3</option>
+              <option value="table_4">Tisch 4</option>
+              <option value="table_5">Tisch 5</option>
+              <option value="table_6">Tisch 6</option>
+            </select>
+            <button class="primary" id="btn-place-item">+ Platzieren</button>
+            <div class="checkbox-row form-full">
+              <label><input type="checkbox" id="tag-time" /> <span class="badge tag-TIME_CRITICAL">TIME_CRITICAL</span></label>
+              <label><input type="checkbox" id="tag-spill" /> <span class="badge tag-SPILL_SENSITIVE">SPILL_SENSITIVE</span></label>
+              <label><input type="checkbox" id="tag-fragile" /> <span class="badge tag-FRAGILE_HEAVY">FRAGILE_HEAVY</span></label>
+            </div>
+          </div>
+          <div style="font-size:11px;font-weight:700;color:var(--muted);margin:6px 0 5px;text-transform:uppercase;">Aktuell in der Welt platziert</div>
+          <div id="world-items-list"><div class="empty-hint">Keine vorab platzierten Items (Items aus Prompts werden dynamisch erzeugt).</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LLM Settings Drawer -->
+<div class="drawer-backdrop" id="settings-backdrop">
+  <div class="drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h2>LLM-Provider Einstellungen</h2>
+      <button class="small-btn" id="btn-close-settings">&#10005;</button>
+    </div>
+    <p style="font-size:11.5px;color:var(--muted);line-height:1.4;">
+      Standardisierte OpenAI-kompatible <code>/v1/chat/completions</code>-Schnittstelle ("Bring Your Own API").
+      Im <b>MOCK</b>-Modus läuft die Simulation vollständig ohne KI-Server.
+    </p>
+    <div class="preset-row">
+      <button class="preset-btn" id="preset-mock">Mock / Demo</button>
+      <button class="preset-btn" id="preset-ollama">Ollama lokal</button>
+      <button class="preset-btn" id="preset-openai">OpenAI API</button>
+      <button class="preset-btn" id="preset-gemini">Gemini OpenAI-Compat</button>
+    </div>
+
+    <div class="field">
+      <label for="cfg-mode">Modus</label>
+      <select id="cfg-mode">
+        <option value="MOCK">MOCK (Offline / Demo)</option>
+        <option value="OLLAMA">OLLAMA (Lokal)</option>
+        <option value="OPENAI_COMPATIBLE">OPENAI_COMPATIBLE (Cloud / Custom)</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="cfg-url">Base-URL (inkl. /v1)</label>
+      <input type="text" id="cfg-url" placeholder="http://localhost:11434/v1" />
+    </div>
+
+    <div class="field">
+      <label for="cfg-model">Modell</label>
+      <input type="text" id="cfg-model" placeholder="qwen2.5:3b" />
+    </div>
+
+    <div class="field">
+      <label for="cfg-key">API-Key (optional für Ollama) <span id="cfg-key-status" style="color:var(--green);"></span></label>
+      <input type="password" id="cfg-key" placeholder="Neuen Key eingeben oder leer lassen..." />
+      <label style="font-weight:400;margin-top:3px;display:flex;align-items:center;gap:5px;cursor:pointer;">
+        <input type="checkbox" id="cfg-clear-key" /> Gespeicherten API-Key löschen
+      </label>
+    </div>
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="cfg-temp">Temperature</label>
+        <input type="number" id="cfg-temp" min="0" max="1" step="0.05" value="0.1" />
+      </div>
+      <div class="field">
+        <label for="cfg-timeout">Timeout (ms)</label>
+        <input type="number" id="cfg-timeout" min="2000" max="120000" step="1000" value="60000" />
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;">
+      <button class="primary" id="btn-save-cfg" style="flex:1;justify-content:center;padding:9px;">Speichern</button>
+      <button id="btn-test-cfg" style="padding:9px 12px;">Verbindung testen</button>
+    </div>
+    <div id="cfg-feedback" style="font-size:11.5px;color:var(--green);min-height:16px;"></div>
+  </div>
+</div>
+
+<script type="module">
+  // Avoid Windows localhost IPv6 (::1) -> IPv4 (127.0.0.1) 2-second reconnect stalls automatically
+  if (window.location.hostname === 'localhost') {
+    window.location.replace(window.location.href.replace('://localhost', '://127.0.0.1'));
+  }
+
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+  // =========================================================================
+  // 1. State & DOM References
+  // =========================================================================
+  let latestState = null;
+  let latestStateReceivedMs = performance.now();
+  let lastLogId = 0;
+  let lastPollRttMs = 0;
+  let cameraMode = 'TOP_DOWN'; // 'TOP_DOWN' | 'FOLLOW'
+  let mapBuilt = false;
+
+  const sceneContainer = document.getElementById('scene-container');
+  const hudStatus = document.getElementById('hud-status');
+  const hudStatusVal = document.getElementById('hud-status-val');
+  const hudSpeedVal = document.getElementById('hud-speed-val');
+  const hudLimitVal = document.getElementById('hud-limit-val');
+  const hudPersonsVal = document.getElementById('hud-persons-val');
+  const hudTimeVal = document.getElementById('hud-time-val');
+  const hudPerfVal = document.getElementById('hud-perf-val');
+  const llmModePill = document.getElementById('llm-mode-pill');
+  const btnPause = document.getElementById('btn-pause');
+  const btnCam = document.getElementById('btn-cam');
+  const rejectionBanner = document.getElementById('rejection-banner');
+  const rejectionBannerText = document.getElementById('rejection-banner-text');
+
+  // =========================================================================
+  // 2. Three.js 3D Scene Setup (optimized for silky 60 FPS on Intel iGPU)
+  // =========================================================================
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x09101f);
+  scene.fog = new THREE.Fog(0x09101f, 24, 48);
+
+  const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 100);
+  camera.position.set(8, 16.5, 13.5);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(1);
+  renderer.shadowMap.enabled = false;
+  sceneContainer.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(8, 0, 6);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI / 2 - 0.06;
+  controls.minDistance = 4;
+  controls.maxDistance = 30;
+  controls.update();
+
+  // Lighting (fast hemisphere + directional without expensive per-frame shadow-map passes)
+  scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.85));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+  dirLight.position.set(10, 18, 8);
+  scene.add(dirLight);
+
+  const kitchenLight = new THREE.PointLight(0x34d399, 0.7, 9);
+  kitchenLight.position.set(2, 3.2, 6);
+  scene.add(kitchenLight);
+
+  // Canvas text texture helper for crisp 3D labels
+  function makeLabelTexture(lines, options = {}) {
+    const {
+      bg = 'rgba(15, 23, 42, 0.88)',
+      border = '#38bdf8',
+      color = '#f8fafc',
+      fontSize = 30,
+      width = 360,
+      height = 110
+    } = options;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(4, 4, width - 8, height - 8, 16);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lineH = fontSize * 1.25;
+    const startY = height / 2 - ((lines.length - 1) * lineH) / 2;
+    lines.forEach((line, idx) => {
+      ctx.font = idx === 0 ? `700 ${fontSize}px Inter, Segoe UI, sans-serif` : `600 ${Math.round(fontSize * 0.72)}px Inter, Segoe UI, sans-serif`;
+      ctx.fillStyle = idx === 0 ? color : '#cbd5e1';
+      ctx.fillText(line, width / 2, startY + idx * lineH);
+    });
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeFloorRing(radius, color, opacity = 0.75, fillOpacity = 0.08) {
+    const group = new THREE.Group();
+    const ringGeo = new THREE.RingGeometry(Math.max(0.02, radius - 0.06), radius, 64);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide });
+    group.add(new THREE.Mesh(ringGeo, ringMat));
+
+    if (fillOpacity > 0) {
+      const discGeo = new THREE.CircleGeometry(radius, 64);
+      discGeo.rotateX(-Math.PI / 2);
+      const discMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: fillOpacity, side: THREE.DoubleSide });
+      group.add(new THREE.Mesh(discGeo, discMat));
+    }
+    return group;
+  }
+
+  // Static map group
+  const staticGroup = new THREE.Group();
+  scene.add(staticGroup);
+
+  function buildStaticMap(staticMap) {
+    if (mapBuilt) return;
+    mapBuilt = true;
+
+    const W = staticMap.world_width;
+    const H = staticMap.world_height;
+
+    // Floor
+    const floorGeo = new THREE.PlaneGeometry(W, H);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x131d31, roughness: 0.88, metalness: 0.08 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.position.set(W / 2, 0, H / 2);
+    floor.receiveShadow = true;
+    staticGroup.add(floor);
+
+    // 1-meter Grid lines
+    const gridVerts = [];
+    for (let x = 0; x <= W; x += 1) { gridVerts.push(x, 0.008, 0, x, 0.008, H); }
+    for (let z = 0; z <= H; z += 1) { gridVerts.push(0, 0.008, z, W, 0.008, z); }
+    const gridGeo = new THREE.BufferGeometry();
+    gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridVerts, 3));
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x243450, transparent: true, opacity: 0.7 });
+    staticGroup.add(new THREE.LineSegments(gridGeo, gridMat));
+
+    // Low outer perimeter walls
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.2 });
+    const wallH = 0.55;
+    const wallT = 0.14;
+    const walls = [
+      [W + wallT * 2, wallH, wallT, W / 2, wallH / 2, -wallT / 2],
+      [W + wallT * 2, wallH, wallT, W / 2, wallH / 2, H + wallT / 2],
+      [wallT, wallH, H, -wallT / 2, wallH / 2, H / 2],
+      [wallT, wallH, H, W + wallT / 2, wallH / 2, H / 2]
+    ];
+    walls.forEach(([sx, sy, sz, px, py, pz]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), wallMat);
+      m.position.set(px, py, pz);
+      m.receiveShadow = true;
+      staticGroup.add(m);
+    });
+
+    // Kitchen Zone (4m x 3m colored rectangle + counter + label)
+    const k = staticMap.kitchen;
+    const kFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(k.width, k.depth).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.18 })
+    );
+    kFloor.position.set(k.x, 0.015, k.y);
+    staticGroup.add(kFloor);
+
+    const kEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(k.width, 0.04, k.depth));
+    const kFrame = new THREE.LineSegments(kEdges, new THREE.LineBasicMaterial({ color: 0x34d399 }));
+    kFrame.position.set(k.x, 0.03, k.y);
+    staticGroup.add(kFrame);
+
+    // Kitchen counter prop along back wall
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.85, k.depth - 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 })
+    );
+    counter.position.set(k.x - k.width / 2 + 0.36, 0.425, k.y);
+    counter.castShadow = true;
+    staticGroup.add(counter);
+
+    const kLabelMat = new THREE.SpriteMaterial({
+      map: makeLabelTexture(['KÜCHE', '4.0 m × 3.0 m'], { bg: 'rgba(6, 78, 59, 0.9)', border: '#34d399', fontSize: 34 }),
+      depthTest: false
+    });
+    const kSprite = new THREE.Sprite(kLabelMat);
+    kSprite.position.set(k.x, 1.45, k.y - k.depth / 2 + 0.4);
+    kSprite.scale.set(2.2, 0.7, 1);
+    staticGroup.add(kSprite);
+
+    // 6 Numbered Tables
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
+    staticMap.tables.forEach((t) => {
+      const grp = new THREE.Group();
+      grp.position.set(t.x, 0, t.y);
+
+      // Tabletop
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(t.width, 0.1, t.depth),
+        new THREE.MeshStandardMaterial({ color: 0x92623c, roughness: 0.6, metalness: 0.05 })
+      );
+      top.position.y = 0.75;
+      top.castShadow = true;
+      top.receiveShadow = true;
+      grp.add(top);
+
+      // Legs
+      const lx = t.width / 2 - 0.12;
+      const lz = t.depth / 2 - 0.12;
+      [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]].forEach(([dx, dz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.72, 10), legMat);
+        leg.position.set(dx, 0.36, dz);
+        leg.castShadow = true;
+        grp.add(leg);
+      });
+
+      // Crisp tabletop number plate (clearly legible in Top-Down AND Follow-Cam)
+      const plateTex = makeLabelTexture([`Tisch ${t.table_number}`], {
+        bg: 'rgba(15, 23, 42, 0.92)',
+        border: '#f59e0b',
+        color: '#fef3c7',
+        fontSize: 46,
+        width: 260,
+        height: 110
+      });
+      const plate = new THREE.Mesh(
+        new THREE.PlaneGeometry(t.width * 0.68, t.depth * 0.56).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: plateTex, transparent: true })
+      );
+      plate.position.y = 0.808;
+      grp.add(plate);
+
+      // Floating sprite badge above table for Follow-Cam readability
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: makeLabelTexture([`Tisch ${t.table_number}`], {
+          bg: 'rgba(15, 23, 42, 0.82)',
+          border: '#64748b',
+          color: '#f8fafc',
+          fontSize: 34,
+          width: 210,
+          height: 76
+        }),
+        depthTest: false
+      }));
+      sp.position.set(0, 1.38, 0);
+      sp.scale.set(1.25, 0.45, 1);
+      grp.add(sp);
+
+      staticGroup.add(grp);
+    });
+  }
+
+  // =========================================================================
+  // 3. Dynamic 3D Entities: Robot, Persons, World Items, Routes
+  // =========================================================================
+
+  // Robot Group
+  const robotGroup = new THREE.Group();
+  const robotBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.35, 0.37, 0.68, 28),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.55 })
+  );
+  robotBase.position.y = 0.34;
+  robotBase.castShadow = true;
+  robotGroup.add(robotBase);
+
+  const robotStatusCollarMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.8
+  });
+  const robotCollar = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.032, 12, 32).rotateX(Math.PI / 2), robotStatusCollarMat);
+  robotCollar.position.y = 0.64;
+  robotGroup.add(robotCollar);
+
+  // Tray deck
+  const trayMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.30, 0.05, 24),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.3 })
+  );
+  trayMesh.position.y = 0.72;
+  robotGroup.add(trayMesh);
+
+  // Front direction visor (+X in local robot coordinates matches yaw_rad = 0)
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.14, 0.24),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 })
+  );
+  visor.position.set(0.33, 0.48, 0);
+  robotGroup.add(visor);
+
+  // Tray carried item props group
+  const trayPropsGroup = new THREE.Group();
+  trayPropsGroup.position.y = 0.76;
+  robotGroup.add(trayPropsGroup);
+
+  // Visible 5.5 m sensor radius ring on floor
+  const sensorRing = makeFloorRing(5.5, 0x38bdf8, 0.62, 0.055);
+  sensorRing.position.y = 0.02;
+  robotGroup.add(sensorRing);
+
+  // Live floating HUD sprite above robot (cargo, status, SERVICE timer)
+  const robotHudSprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+  robotHudSprite.position.set(0, 1.55, 0);
+  robotHudSprite.scale.set(2.9, 0.92, 1);
+  robotGroup.add(robotHudSprite);
+  let lastRobotHudKey = '';
+  let lastTrayKey = '';
+
+  scene.add(robotGroup);
+
+  // Person meshes map
+  const personMeshes = new Map();
+  function getOrCreatePersonMesh(person) {
+    if (personMeshes.has(person.id)) return personMeshes.get(person.id);
+
+    const grp = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.25, 20), bodyMat);
+    body.position.y = 0.625;
+    body.castShadow = true;
+    grp.add(body);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.19, 18, 18),
+      new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 })
+    );
+    head.position.y = 1.44;
+    head.castShadow = true;
+    grp.add(head);
+
+    // Red 1.0 m safety circle on floor (matches backend safety_radius)
+    const safetyRing = makeFloorRing(person.safety_radius || 1.0, 0xef4444, 0.85, 0.14);
+    safetyRing.position.y = 0.025;
+    grp.add(safetyRing);
+
+    // Subtle 2.5 m slowdown ring (only visible when detected by robot)
+    const slowdownRing = makeFloorRing(2.5, 0xf59e0b, 0.35, 0.0);
+    slowdownRing.position.y = 0.022;
+    slowdownRing.visible = false;
+    grp.add(slowdownRing);
+
+    const labelSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: makeLabelTexture([person.label], { bg: 'rgba(15,23,42,0.8)', border: '#64748b', fontSize: 28, width: 210, height: 68 }),
+      depthTest: false
+    }));
+    labelSprite.position.set(0, 1.95, 0);
+    labelSprite.scale.set(1.3, 0.42, 1);
+    grp.add(labelSprite);
+
+    scene.add(grp);
+    const entry = { grp, bodyMat, slowdownRing, labelSprite, lastVis: null };
+    personMeshes.set(person.id, entry);
+    return entry;
+  }
+
+  // World placed items group
+  const worldItemsGroup = new THREE.Group();
+  scene.add(worldItemsGroup);
+  let lastWorldItemsKey = '';
+
+  function tagColorHex(tags) {
+    if (tags.includes('SPILL_SENSITIVE')) return 0xef4444;
+    if (tags.includes('FRAGILE_HEAVY'))   return 0x38bdf8;
+    if (tags.includes('TIME_CRITICAL'))   return 0xf59e0b;
+    return 0xe2e8f0;
+  }
+
+  // Recursive WebGL resource cleanup helper (prevents GPU/GC stalls)
+  function clearGroupDisposing(group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      child.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (m.map) m.map.dispose();
+            m.dispose();
+          });
+        }
+      });
+    }
+  }
+
+  function rebuildWorldItems3D(worldItems, staticMap) {
+    const key = JSON.stringify(worldItems.map((i) => [i.id, i.name, i.origin, i.physics_tags]));
+    if (key === lastWorldItemsKey) return;
+    lastWorldItemsKey = key;
+
+    clearGroupDisposing(worldItemsGroup);
+
+    const perLocCount = {};
+    worldItems.forEach((item) => {
+      const idx = perLocCount[item.origin] || 0;
+      perLocCount[item.origin] = idx + 1;
+
+      let px = 0.6, py = 0.92, pz = 6.0;
+      if (item.origin === 'kitchen') {
+        px = 0.55;
+        py = 0.92;
+        pz = staticMap.kitchen.y - 0.8 + idx * 0.65;
+      } else {
+        const tbl = staticMap.tables.find((t) => t.id === item.origin);
+        if (tbl) {
+          px = tbl.x - 0.35 + (idx % 3) * 0.35;
+          py = 0.88;
+          pz = tbl.y + (idx >= 3 ? 0.2 : -0.15);
+        }
+      }
+
+      const col = tagColorHex(item.physics_tags || []);
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.12, 0.16, 16),
+        new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25, roughness: 0.35 })
+      );
+      mesh.position.set(px, py, pz);
+      worldItemsGroup.add(mesh);
+
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: makeLabelTexture([item.name], {
+          bg: 'rgba(15,23,42,0.88)',
+          border: '#' + col.toString(16).padStart(6, '0'),
+          fontSize: 24,
+          width: 260,
+          height: 62
+        }),
+        depthTest: false
+      }));
+      sp.position.set(px, py + 0.38, pz);
+      sp.scale.set(1.35, 0.33, 1);
+      worldItemsGroup.add(sp);
+    });
+  }
+
+  // Route 3D lines (Approved GREEN & Rejected RED)
+  const routeGroup = new THREE.Group();
+  scene.add(routeGroup);
+  let lastRouteKey = '';
+
+  function buildRoute3D(points, colorHex, yHeight) {
+    const grp = new THREE.Group();
+    if (!points || points.length < 2) return grp;
+
+    const vecs = points.map((p) => new THREE.Vector3(p.x, yHeight, p.y));
+    const curve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0.0);
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, Math.max(8, points.length * 8), 0.055, 8, false),
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92 })
+    );
+    grp.add(tube);
+
+    const wpGeo = new THREE.SphereGeometry(0.11, 14, 14);
+    const wpMat = new THREE.MeshBasicMaterial({ color: colorHex });
+    for (let i = 1; i < vecs.length; i++) {
+      const m = new THREE.Mesh(wpGeo, wpMat);
+      m.position.copy(vecs[i]);
+      grp.add(m);
+    }
+    return grp;
+  }
+
+  function updateRoutes3D(state) {
+    const robotPos = { x: state.perception.robot.x, y: state.perception.robot.y };
+    const showRejected =
+      state.last_rejected_plan &&
+      state.last_rejected_at_sim_time >= 0 &&
+      (state.sim_time_s - state.last_rejected_at_sim_time) <= 4.0;
+    const showApproved =
+      state.active_plan &&
+      (state.active_plan.status === 'APPROVED' || state.active_plan.status === 'EXECUTING');
+
+    // Only rebuild 3D route geometry when the plan itself changes (avoids constant TubeGeometry churn)
+    const key = JSON.stringify([
+      showRejected ? [state.last_rejected_at_sim_time, state.last_rejected_plan.waypoints] : null,
+      showApproved ? [state.active_plan.step_id, state.active_plan.attempt, state.active_plan.waypoints] : null
+    ]);
+    if (key === lastRouteKey) return;
+    lastRouteKey = key;
+
+    clearGroupDisposing(routeGroup);
+
+    if (showRejected && state.last_rejected_plan.waypoints.length > 0) {
+      routeGroup.add(buildRoute3D([robotPos, ...state.last_rejected_plan.waypoints], 0xef4444, 0.24));
+    }
+    if (showApproved && state.active_plan.waypoints.length > 0) {
+      routeGroup.add(buildRoute3D([robotPos, ...state.active_plan.waypoints], 0x10b981, 0.16));
+    }
+  }
+
+  let robotPoseInitialized = false;
+
+  // Called ONLY when a new state arrives from backend (zero per-frame JSON.stringify!)
+  function syncRobotMetadataFromState(state) {
+    const r = state.perception.robot;
+    const tray = state.perception.memory.tray || [];
+
+    // Status LED color
+    const statusColors = {
+      IDLE: 0x38bdf8,
+      PLANNING: 0xa855f7,
+      MOVING: 0x10b981,
+      SERVICING: 0xf59e0b,
+      STOPPED_BY_SHIELD: 0xef4444,
+      ERROR: 0xef4444
+    };
+    const col = statusColors[r.status] || 0x38bdf8;
+    robotStatusCollarMat.color.setHex(col);
+    robotStatusCollarMat.emissive.setHex(col);
+
+    // Tray 3D props
+    const trayKey = JSON.stringify(tray.map((c) => [c.id, c.physics_tags]));
+    if (trayKey !== lastTrayKey) {
+      lastTrayKey = trayKey;
+      clearGroupDisposing(trayPropsGroup);
+      tray.forEach((item, i) => {
+        const angle = (i / Math.max(1, tray.length)) * Math.PI * 2;
+        const rad = tray.length === 1 ? 0 : 0.13;
+        const cHex = tagColorHex(item.physics_tags || []);
+        const prop = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.08, 0.14, 14),
+          new THREE.MeshStandardMaterial({ color: cHex, emissive: cHex, emissiveIntensity: 0.3, roughness: 0.3 })
+        );
+        prop.position.set(Math.cos(angle) * rad, 0.07, Math.sin(angle) * rad);
+        trayPropsGroup.add(prop);
+      });
+    }
+
+    // Robot overhead status/cargo sprite
+    let line1 = `Roboter · ${r.speed_mps.toFixed(2)} m/s`;
+    let line2 = 'Tablett leer';
+    let border = '#38bdf8';
+
+    if (r.status === 'SERVICING') {
+      line1 = `SERVICE: ${r.active_service_label}`;
+      line2 = `Verweilzeit: ${r.service_remaining_s.toFixed(1)} s`;
+      border = '#f59e0b';
+    } else if (r.status === 'STOPPED_BY_SHIELD') {
+      line1 = 'STOPP (SAFETY SHIELD)';
+      line2 = 'Dynamisches Re-Planning...';
+      border = '#ef4444';
+    } else if (tray.length > 0) {
+      const names = tray.map((c) => c.name).join(' + ');
+      const tags = [...new Set(tray.flatMap((c) => c.physics_tags))].join(', ');
+      line1 = names;
+      line2 = `${tags} · ${r.speed_mps.toFixed(2)} m/s`;
+      border = '#' + tagColorHex(tray.flatMap((c) => c.physics_tags)).toString(16).padStart(6, '0');
+    } else if (r.status === 'PLANNING') {
+      line1 = 'KI-PLANER...';
+      line2 = 'Berechne nächsten 1m-Schritt';
+      border = '#a855f7';
+    }
+
+    const hudKey = `${line1}|${line2}|${border}`;
+    if (hudKey !== lastRobotHudKey) {
+      lastRobotHudKey = hudKey;
+      if (robotHudSprite.material.map) robotHudSprite.material.map.dispose();
+      robotHudSprite.material.map = makeLabelTexture([line1, line2], {
+        bg: 'rgba(11, 17, 32, 0.9)',
+        border,
+        fontSize: 25,
+        width: 440,
+        height: 112
+      });
+      robotHudSprite.material.needsUpdate = true;
+    }
+  }
+
+  // Called ONLY when a new state arrives from backend
+  function syncPersonsMetadataFromState(allPersons) {
+    const activeIds = new Set(allPersons.map((p) => p.id));
+    for (const [id, entry] of personMeshes.entries()) {
+      if (!activeIds.has(id)) {
+        scene.remove(entry.grp);
+        clearGroupDisposing(entry.grp);
+        personMeshes.delete(id);
+      }
+    }
+
+    allPersons.forEach((p) => {
+      const entry = getOrCreatePersonMesh(p);
+      entry.slowdownRing.visible = !!p.visible_to_robot;
+
+      if (entry.lastVis !== p.visible_to_robot) {
+        entry.lastVis = p.visible_to_robot;
+        entry.bodyMat.color.setHex(p.visible_to_robot ? 0xf97316 : 0x475569);
+        if (entry.labelSprite.material.map) entry.labelSprite.material.map.dispose();
+        entry.labelSprite.material.map = makeLabelTexture(
+          p.visible_to_robot ? [p.label, 'IM SENSOR'] : [p.label],
+          {
+            bg: p.visible_to_robot ? 'rgba(124, 45, 18, 0.9)' : 'rgba(15, 23, 42, 0.72)',
+            border: p.visible_to_robot ? '#f97316' : '#475569',
+            fontSize: 26,
+            width: 220,
+            height: p.visible_to_robot ? 86 : 64
+          }
+        );
+        entry.labelSprite.material.needsUpdate = true;
+      }
+    });
+  }
+
+  // Pure floating-point 60 FPS pose interpolation (zero allocations, zero JSON, zero DOM!)
+  function stepRobotPose60Fps(state, smoothAlpha, dt, extrapSec) {
+    const r = state.perception.robot;
+    const predX = r.status === 'MOVING' ? r.x + Math.cos(r.yaw_rad) * r.speed_mps * extrapSec : r.x;
+    const predZ = r.status === 'MOVING' ? r.y + Math.sin(r.yaw_rad) * r.speed_mps * extrapSec : r.y;
+
+    if (!robotPoseInitialized) {
+      robotGroup.position.x = predX;
+      robotGroup.position.z = predZ;
+      robotPoseInitialized = true;
+    } else {
+      if (r.status === 'MOVING' && !state.sim_paused) {
+        robotGroup.position.x += Math.cos(r.yaw_rad) * r.speed_mps * dt;
+        robotGroup.position.z += Math.sin(r.yaw_rad) * r.speed_mps * dt;
+      }
+      robotGroup.position.x += (predX - robotGroup.position.x) * smoothAlpha;
+      robotGroup.position.z += (predZ - robotGroup.position.z) * smoothAlpha;
+    }
+    robotGroup.rotation.y = -r.yaw_rad;
+  }
+
+  function stepPersonsPose60Fps(allPersons, smoothAlpha, dt, extrapSec, paused) {
+    for (let i = 0; i < allPersons.length; i++) {
+      const p = allPersons[i];
+      const entry = personMeshes.get(p.id);
+      if (!entry) continue;
+      const vx = paused ? 0 : (p.vx || 0);
+      const vy = paused ? 0 : (p.vy || 0);
+      const predX = p.x + vx * extrapSec;
+      const predZ = p.y + vy * extrapSec;
+
+      if (!entry.initialized) {
+        entry.grp.position.x = predX;
+        entry.grp.position.z = predZ;
+        entry.initialized = true;
+      } else {
+        entry.grp.position.x += vx * dt;
+        entry.grp.position.z += vy * dt;
+        entry.grp.position.x += (predX - entry.grp.position.x) * smoothAlpha;
+        entry.grp.position.z += (predZ - entry.grp.position.z) * smoothAlpha;
+      }
+    }
+  }
+
+  // Render Loop (pure 60 FPS WebGL only!)
+  function resizeRenderer() {
+    const w = sceneContainer.clientWidth || 800;
+    const h = sceneContainer.clientHeight || 450;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  window.addEventListener('resize', resizeRenderer);
+  resizeRenderer();
+
+  const followOffset = new THREE.Vector3();
+  const followTarget = new THREE.Vector3();
+  let lastFrameTs = performance.now();
+  let fpsFrameCount = 0;
+  let fpsWindowStart = performance.now();
+
+  function animate(nowTs) {
+    requestAnimationFrame(animate);
+    const now = nowTs || performance.now();
+    const dt = Math.min(0.08, Math.max(0.001, (now - lastFrameTs) / 1000));
+    lastFrameTs = now;
+    const smoothAlpha = 1 - Math.exp(-10 * dt);
+
+    fpsFrameCount++;
+    if (now - fpsWindowStart >= 500) {
+      const fps = Math.round((fpsFrameCount * 1000) / (now - fpsWindowStart));
+      hudPerfVal.textContent = `${fps} FPS · ${lastPollRttMs} ms`;
+      fpsFrameCount = 0;
+      fpsWindowStart = now;
+    }
+
+    if (latestState) {
+      const extrapSec = latestState.sim_paused
+        ? 0
+        : Math.min(0.16, Math.max(0, (now - latestStateReceivedMs) / 1000));
+
+      stepRobotPose60Fps(latestState, smoothAlpha, dt, extrapSec);
+      stepPersonsPose60Fps(latestState.all_persons || [], smoothAlpha, dt, extrapSec, !!latestState.sim_paused);
+
+      if (cameraMode === 'FOLLOW') {
+        const yaw = latestState.perception.robot.yaw_rad;
+        const desiredX = robotGroup.position.x - Math.cos(yaw) * 4.4;
+        const desiredZ = robotGroup.position.z - Math.sin(yaw) * 4.4;
+        followOffset.set(desiredX, 3.8, desiredZ);
+        followTarget.set(
+          robotGroup.position.x + Math.cos(yaw) * 1.4,
+          0.75,
+          robotGroup.position.z + Math.sin(yaw) * 1.4
+        );
+        camera.position.lerp(followOffset, 0.08);
+        controls.target.lerp(followTarget, 0.12);
+      }
+    }
+
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  // =========================================================================
+  // 4. UI Rendering Helpers
+  // =========================================================================
+  function escHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (m) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  function renderTagBadges(tags) {
+    return (tags || []).map((t) => `<span class="badge tag-${escHtml(t)}">${escHtml(t)}</span>`).join('');
+  }
+
+  function locLabel(id) {
+    if (id === 'kitchen') return 'Küche';
+    if (id && id.startsWith('table_')) return 'Tisch ' + id.slice(6);
+    return id || '—';
+  }
+
+  // Memoization keys so sidebar DOM is only rebuilt when data actually changes
+  let lastMissionSig = '';
+  let lastTraySig = '';
+  let lastHistSig = '';
+  let lastWorldItemsSig = '';
+
+  function renderUI(state) {
+    const r = state.perception.robot;
+    const p = state.perception;
+
+    const statusClass = `hud-chip status-${r.status}`;
+    if (hudStatus.className !== statusClass) hudStatus.className = statusClass;
+    if (hudStatusVal.textContent !== r.status) hudStatusVal.textContent = r.status;
+
+    const speedTxt = `${r.speed_mps.toFixed(2)} / ${p.effective_max_speed_mps.toFixed(2)} m/s`;
+    if (hudSpeedVal.textContent !== speedTxt) hudSpeedVal.textContent = speedTxt;
+
+    if (hudLimitVal.textContent !== p.speed_limiting_factor) hudLimitVal.textContent = p.speed_limiting_factor;
+
+    const personsTxt = `${(p.visible_persons || []).length} / ${(state.all_persons || []).length}`;
+    if (hudPersonsVal.textContent !== personsTxt) hudPersonsVal.textContent = personsTxt;
+
+    const timeTxt = `${state.sim_time_s.toFixed(1)} s`;
+    if (hudTimeVal.textContent !== timeTxt) hudTimeVal.textContent = timeTxt;
+
+    const cfg = state.llm_config;
+    const modeTxt = `LLM: ${cfg.mode}${cfg.mode !== 'MOCK' ? ' (' + cfg.model + ')' : ''}`;
+    if (llmModePill.textContent !== modeTxt) llmModePill.textContent = modeTxt;
+    const pauseHtml = state.sim_paused ? '&#9654; Weiter' : '&#10074;&#10074; Pause';
+    if (btnPause.dataset.p !== String(state.sim_paused)) {
+      btnPause.dataset.p = String(state.sim_paused);
+      btnPause.innerHTML = pauseHtml;
+    }
+
+    // Hardcoded Scope-Guardrail rejection banner
+    if (state.last_rejection_banner) {
+      rejectionBannerText.textContent = state.last_rejection_banner;
+      rejectionBanner.classList.add('visible');
+    } else {
+      rejectionBanner.classList.remove('visible');
+    }
+
+    // Active Mission Panel (only re-render on change)
+    const missionSig = JSON.stringify(state.active_mission);
+    if (missionSig !== lastMissionSig) {
+      lastMissionSig = missionSig;
+      const missionPanel = document.getElementById('mission-panel');
+      const missionMeta = document.getElementById('mission-meta');
+      if (state.active_mission && state.active_mission.steps && state.active_mission.steps.length > 0) {
+        const m = state.active_mission;
+        const doneCount = m.steps.filter((s) => s.state === 'COMPLETED').length;
+        missionMeta.textContent = `${doneCount}/${m.steps.length} Schritte (Rev. ${m.revision})`;
+        missionPanel.innerHTML = m.steps.map((st) => {
+          const detail = st.item_name
+            ? `· ${escHtml(st.item_name)}`
+            : (st.service_description ? `· ${escHtml(st.service_description)} (${st.dwell_time_s.toFixed(0)}s)` : '');
+          const icon = st.state === 'COMPLETED' ? '&#10003;' : (st.state === 'IN_PROGRESS' ? '&#9654;' : (st.state === 'FAILED' ? '&#10007;' : '&bull;'));
+          return `
+            <div class="step-row ${escHtml(st.state)}">
+              <div>
+                <span style="margin-right:5px;">${icon}</span>
+                <b>${escHtml(st.action)}</b> ${escHtml(locLabel(st.target_id))} <span style="color:var(--muted);">${detail}</span>
+              </div>
+              <span class="badge prio-${escHtml(st.priority)}">${escHtml(st.priority)}</span>
+            </div>`;
+        }).join('');
+      } else {
+        missionMeta.textContent = 'Keine Mission';
+        missionPanel.innerHTML = '<div class="empty-hint">Noch kein Auftrag aktiv. Starte die Demo oder gib einen deutschen Befehl ein.</div>';
+      }
+    }
+
+    // Tray Cargo Panel (only re-render on change)
+    const tray = p.memory.tray || [];
+    const traySig = JSON.stringify(tray);
+    if (traySig !== lastTraySig) {
+      lastTraySig = traySig;
+      document.getElementById('tray-count').textContent = `${tray.length} geladen`;
+      const trayPanel = document.getElementById('tray-panel');
+      if (tray.length === 0) {
+        trayPanel.innerHTML = '<div class="empty-hint">Tablett ist leer.</div>';
+      } else {
+        trayPanel.innerHTML = tray.map((item) => `
+          <div class="item-card">
+            <div class="item-card-top">
+              <b>${escHtml(item.name)}</b>
+              <span style="font-size:10.5px;color:var(--muted);">
+                ${item.source === 'PREPLACED_SENSOR' ? 'Sensor' : 'Dynamisch'}${item.destination ? ' &rarr; ' + escHtml(locLabel(item.destination)) : ''}
+              </span>
+            </div>
+            <div class="tags-wrap">${renderTagBadges(item.physics_tags)}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // Memory History Panel (only re-render on change)
+    const hist = [...(p.memory.history || [])].reverse().slice(0, 15);
+    const histSig = JSON.stringify(hist);
+    if (histSig !== lastHistSig) {
+      lastHistSig = histSig;
+      const histPanel = document.getElementById('history-panel');
+      if (hist.length === 0) {
+        histPanel.innerHTML = '<div class="empty-hint">Noch keine abgeschlossenen Aktionen.</div>';
+      } else {
+        histPanel.innerHTML = hist.map((h) => `
+          <div class="history-entry">
+            <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;">
+              <span><b>${escHtml(h.action)}</b> @ ${escHtml(locLabel(h.location_id))}</span>
+              <span>${escHtml(h.timestamp)} (t=${h.sim_time_s.toFixed(1)}s)</span>
+            </div>
+            <div>${escHtml(h.item_name || h.service_description || h.note)}</div>
+            ${h.physics_tags && h.physics_tags.length ? `<div class="tags-wrap" style="margin-top:3px;">${renderTagBadges(h.physics_tags)}</div>` : ''}
+          </div>
+        `).join('');
+      }
+    }
+
+    // World Placed Items List (only re-render on change)
+    const worldItems = state.world_items || [];
+    const wiSig = JSON.stringify(worldItems);
+    if (wiSig !== lastWorldItemsSig) {
+      lastWorldItemsSig = wiSig;
+      const wiEl = document.getElementById('world-items-list');
+      if (worldItems.length === 0) {
+        wiEl.innerHTML = '<div class="empty-hint">Keine vorab platzierten Items (Items aus Prompts werden dynamisch erzeugt).</div>';
+      } else {
+        wiEl.innerHTML = worldItems.map((item) => `
+          <div class="item-card">
+            <div class="item-card-top">
+              <div><b>${escHtml(item.name)}</b> <span style="color:var(--muted);font-size:11px;">@ ${escHtml(locLabel(item.origin))}</span></div>
+              <button class="small-btn danger" data-del-item="${escHtml(item.id)}">&#10005;</button>
+            </div>
+            <div class="tags-wrap">${renderTagBadges(item.physics_tags)}</div>
+          </div>
+        `).join('');
+        wiEl.querySelectorAll('[data-del-item]').forEach((btn) => {
+          btn.addEventListener('click', () => deleteItem(btn.dataset.delItem));
+        });
+      }
+    }
+  }
+
+  function appendLogs(events) {
+    if (!events || events.length === 0) return;
+    const list = document.getElementById('log-list');
+    const frag = document.createDocumentFragment();
+    events.forEach((ev) => {
+      const div = document.createElement('div');
+      div.className = `log-entry cat-${ev.category}`;
+      div.innerHTML = `
+        <div class="log-meta">
+          <span class="log-time">[${escHtml(ev.timestamp)} · t=${ev.sim_time_s.toFixed(1)}s]</span>
+          <span class="log-cat">${escHtml(ev.category)}</span>
+          <span class="log-title">${escHtml(ev.title)}</span>
+        </div>
+        <div class="log-msg">${escHtml(ev.message)}</div>
+      `;
+      frag.appendChild(div);
+    });
+    list.appendChild(frag);
+
+    while (list.children.length > 250) {
+      list.removeChild(list.firstChild);
+    }
+
+    if (document.getElementById('chk-autoscroll').checked) {
+      const scroller = document.getElementById('log-scroll');
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+  }
+
+  // =========================================================================
+  // 5. Backend REST Polling & Actions
+  // =========================================================================
+  async function api(path, options = {}) {
+    const res = await fetch(path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options
+    });
+    return res.json();
+  }
+
+  let pollBusy = false;
+  async function pollState() {
+    if (pollBusy) return;
+    pollBusy = true;
+    const t0 = performance.now();
+    try {
+      const state = await api('/api/state');
+      lastPollRttMs = Math.round(performance.now() - t0);
+      latestState = state;
+      latestStateReceivedMs = performance.now();
+
+      // Sync 3D scene metadata ONLY on state arrival (not 60x/s inside requestAnimationFrame!)
+      buildStaticMap(state.perception.static_map);
+      syncRobotMetadataFromState(state);
+      syncPersonsMetadataFromState(state.all_persons || []);
+      rebuildWorldItems3D(state.world_items || [], state.perception.static_map);
+      updateRoutes3D(state);
+
+      renderUI(state);
+      document.getElementById('conn-dot').style.background = '#10b981';
+    } catch {
+      document.getElementById('conn-dot').style.background = '#ef4444';
+    } finally {
+      pollBusy = false;
+    }
+  }
+
+  let pollLogsBusy = false;
+  async function pollLogs() {
+    if (pollLogsBusy) return;
+    pollLogsBusy = true;
+    try {
+      const data = await api(`/api/logs?since_id=${lastLogId}&limit=100`);
+      if (data.events && data.events.length > 0) {
+        appendLogs(data.events);
+        lastLogId = data.last_id;
+      }
+    } catch {
+    } finally {
+      pollLogsBusy = false;
+    }
+  }
+
+  // Single unified sequential polling loop (75 ms ≈ 13 Hz; 60 FPS dead-reckoning fills frames cleanly)
+  let pollTick = 0;
+  async function mainPollLoop() {
+    await pollState();
+    pollTick++;
+    if (pollTick % 4 === 0) {
+      await pollLogs();
+    }
+    setTimeout(mainPollLoop, 75);
+  }
+  mainPollLoop();
+
+  async function sendCommand(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    await api('/api/command', { method: 'POST', body: JSON.stringify({ text: trimmed }) });
+    document.getElementById('cmd-input').value = '';
+    pollState();
+    pollLogs();
+  }
+
+  async function deleteItem(id) {
+    await api(`/api/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    pollState();
+  }
+
+  // =========================================================================
+  // 6. Event Bindings (Camera, Controls, Speech API, Presets, Settings Drawer)
+  // =========================================================================
+  btnCam.addEventListener('click', () => {
+    if (cameraMode === 'TOP_DOWN') {
+      cameraMode = 'FOLLOW';
+      btnCam.innerHTML = '&#127909; Verfolgerkamera';
+    } else {
+      cameraMode = 'TOP_DOWN';
+      btnCam.innerHTML = '&#127909; Vogelperspektive';
+      camera.position.set(8, 16.5, 13.5);
+      controls.target.set(8, 0, 6);
+      controls.update();
+    }
+  });
+
+  document.getElementById('btn-demo').addEventListener('click', async () => {
+    await api('/api/demo/run', { method: 'POST', body: '{}' });
+    pollState();
+    pollLogs();
+  });
+
+  btnPause.addEventListener('click', async () => {
+    await api('/api/sim/pause', { method: 'POST', body: '{}' });
+    pollState();
+  });
+
+  document.getElementById('btn-cancel').addEventListener('click', async () => {
+    await api('/api/mission/cancel', { method: 'POST', body: '{}' });
+    pollState();
+    pollLogs();
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    await api('/api/sim/reset', { method: 'POST', body: JSON.stringify({ clear_items: false, clear_memory: true }) });
+    pollState();
+    pollLogs();
+  });
+
+  document.getElementById('btn-dismiss-banner').addEventListener('click', () => {
+    rejectionBanner.classList.remove('visible');
+  });
+
+  document.getElementById('btn-send').addEventListener('click', () => {
+    sendCommand(document.getElementById('cmd-input').value);
+  });
+
+  document.getElementById('cmd-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendCommand(e.target.value);
+  });
+
+  document.querySelectorAll('.quick-chip').forEach((chip) => {
+    chip.addEventListener('click', () => sendCommand(chip.dataset.cmd));
+  });
+
+  document.getElementById('btn-clear-log').addEventListener('click', () => {
+    document.getElementById('log-list').innerHTML = '';
+  });
+
+  // Web Speech API (de-DE)
+  const btnMic = document.getElementById('btn-mic');
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    const rec = new SpeechRec();
+    rec.lang = 'de-DE';
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let listening = false;
+
+    btnMic.addEventListener('click', () => {
+      if (listening) {
+        rec.stop();
+      } else {
+        listening = true;
+        btnMic.classList.add('listening');
+        rec.start();
+      }
+    });
+
+    rec.onresult = (ev) => {
+      const transcript = Array.from(ev.results).map((r) => r[0].transcript).join('');
+      document.getElementById('cmd-input').value = transcript;
+      if (ev.results[ev.results.length - 1].isFinal) {
+        sendCommand(transcript);
+      }
+    };
+    rec.onend = () => {
+      listening = false;
+      btnMic.classList.remove('listening');
+    };
+    rec.onerror = () => {
+      listening = false;
+      btnMic.classList.remove('listening');
+    };
+  } else {
+    btnMic.title = 'Web Speech API wird von diesem Browser nicht unterstützt (Chrome/Edge empfohlen)';
+    btnMic.style.opacity = '0.45';
+  }
+
+  // Test-Setup Presets & Custom Item Placement
+  const presets = {
+    soup:    { name: 'Heiße Suppe',      loc: 'kitchen', time: true,  spill: true,  frag: false },
+    glasses: { name: 'Randvolle Gläser', loc: 'kitchen', time: false, spill: true,  frag: false },
+    dishes:  { name: 'Geschirrstapel',   loc: 'table_2', time: false, spill: false, frag: true  },
+    steak:   { name: 'Steak',            loc: 'kitchen', time: true,  spill: false, frag: false },
+    ice:     { name: 'Eisbecher',        loc: 'kitchen', time: true,  spill: false, frag: false }
+  };
+
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = presets[btn.dataset.preset];
+      document.getElementById('item-name').value = p.name;
+      document.getElementById('item-location').value = p.loc;
+      document.getElementById('tag-time').checked = p.time;
+      document.getElementById('tag-spill').checked = p.spill;
+      document.getElementById('tag-fragile').checked = p.frag;
+    });
+  });
+
+  document.getElementById('btn-place-item').addEventListener('click', async () => {
+    const name = document.getElementById('item-name').value.trim();
+    if (!name) return;
+    const location_id = document.getElementById('item-location').value;
+    const tags = [];
+    if (document.getElementById('tag-time').checked)    tags.push('TIME_CRITICAL');
+    if (document.getElementById('tag-spill').checked)   tags.push('SPILL_SENSITIVE');
+    if (document.getElementById('tag-fragile').checked) tags.push('FRAGILE_HEAVY');
+    if (tags.length === 0) tags.push('STANDARD');
+
+    await api('/api/items', {
+      method: 'POST',
+      body: JSON.stringify({ name, location_id, physics_tags: tags })
+    });
+    document.getElementById('item-name').value = '';
+    pollState();
+    pollLogs();
+  });
+
+  document.getElementById('btn-clear-items').addEventListener('click', async () => {
+    await api('/api/items/clear', { method: 'POST', body: '{}' });
+    pollState();
+    pollLogs();
+  });
+
+  // Settings Drawer
+  const backdrop = document.getElementById('settings-backdrop');
+  async function openSettings() {
+    const cfg = await api('/api/config/llm');
+    document.getElementById('cfg-mode').value = cfg.mode;
+    document.getElementById('cfg-url').value = cfg.base_url;
+    document.getElementById('cfg-model').value = cfg.model;
+    document.getElementById('cfg-key').value = '';
+    document.getElementById('cfg-clear-key').checked = false;
+    document.getElementById('cfg-key-status').textContent = cfg.has_api_key ? '(Key gespeichert)' : '(kein Key)';
+    document.getElementById('cfg-temp').value = cfg.temperature;
+    document.getElementById('cfg-timeout').value = cfg.timeout_ms;
+    document.getElementById('cfg-feedback').textContent = '';
+    backdrop.classList.add('open');
+  }
+
+  document.getElementById('btn-settings').addEventListener('click', openSettings);
+  document.getElementById('btn-close-settings').addEventListener('click', () => backdrop.classList.remove('open'));
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.classList.remove('open'); });
+
+  document.getElementById('preset-mock').addEventListener('click', () => {
+    document.getElementById('cfg-mode').value = 'MOCK';
+  });
+  document.getElementById('preset-ollama').addEventListener('click', () => {
+    document.getElementById('cfg-mode').value = 'OLLAMA';
+    document.getElementById('cfg-url').value = 'http://localhost:11434/v1';
+    document.getElementById('cfg-model').value = 'qwen2.5:3b';
+  });
+  document.getElementById('preset-openai').addEventListener('click', () => {
+    document.getElementById('cfg-mode').value = 'OPENAI_COMPATIBLE';
+    document.getElementById('cfg-url').value = 'https://api.openai.com/v1';
+    document.getElementById('cfg-model').value = 'gpt-4o-mini';
+  });
+  document.getElementById('preset-gemini').addEventListener('click', () => {
+    document.getElementById('cfg-mode').value = 'OPENAI_COMPATIBLE';
+    document.getElementById('cfg-url').value = 'https://generativelanguage.googleapis.com/v1beta/openai';
+    document.getElementById('cfg-model').value = 'gemini-3.5-flash-lite';
+  });
+
+  async function saveLlmConfig() {
+    const payload = {
+      mode: document.getElementById('cfg-mode').value,
+      base_url: document.getElementById('cfg-url').value.trim(),
+      model: document.getElementById('cfg-model').value.trim(),
+      api_key: document.getElementById('cfg-key').value.trim(),
+      clear_api_key: document.getElementById('cfg-clear-key').checked,
+      temperature: parseFloat(document.getElementById('cfg-temp').value) || 0.1,
+      timeout_ms: parseInt(document.getElementById('cfg-timeout').value, 10) || 30000
+    };
+    const updated = await api('/api/config/llm', { method: 'POST', body: JSON.stringify(payload) });
+    document.getElementById('cfg-key').value = '';
+    document.getElementById('cfg-clear-key').checked = false;
+    document.getElementById('cfg-key-status').textContent = updated.has_api_key ? '(Key gespeichert)' : '(kein Key)';
+    document.getElementById('cfg-feedback').style.color = 'var(--green)';
+    document.getElementById('cfg-feedback').textContent = `Gespeichert (${updated.mode} · ${updated.model})`;
+    pollState();
+    pollLogs();
+    return updated;
+  }
+
+  document.getElementById('btn-save-cfg').addEventListener('click', saveLlmConfig);
+
+  document.getElementById('btn-test-cfg').addEventListener('click', async () => {
+    const fb = document.getElementById('cfg-feedback');
+    fb.style.color = 'var(--muted)';
+    fb.textContent = 'Speichere & teste Verbindung...';
+    await saveLlmConfig();
+    try {
+      const res = await api('/api/config/llm/test', { method: 'POST', body: '{}' });
+      if (res.ok) {
+        fb.style.color = 'var(--green)';
+        fb.textContent = `Verbindung OK (${res.mode} · ${res.model}, ${res.latency_ms} ms)`;
+      } else {
+        fb.style.color = 'var(--red)';
+        fb.textContent = `Fehler: ${res.error || 'Unbekannter Verbindungsfehler'}`;
+      }
+    } catch {
+      fb.style.color = 'var(--red)';
+      fb.textContent = 'Backend nicht erreichbar.';
+    }
+  });
+</script>
+</body>
+</html>
